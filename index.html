@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>レシート経費精算ツール</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Yu Gothic", "游ゴシック", "Hiragino Kaku Gothic ProN", sans-serif;
+    background: #f4f5f7;
+    color: #1a1a1a;
+    padding: 24px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; color: #D70B24; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 24px; }
+
+  .card {
+    background: #fff;
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  .card h2 { font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .step-num {
+    background: #D70B24; color: #fff;
+    width: 22px; height: 22px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; flex-shrink: 0;
+  }
+
+  label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 6px; }
+  input[type="password"], input[type="text"] {
+    width: 100%; padding: 10px 12px;
+    border: 1px solid #ccc; border-radius: 6px; font-size: 14px;
+  }
+  .hint { font-size: 12px; color: #888; margin-top: 6px; }
+
+  .drop {
+    border: 2px dashed #bbb; border-radius: 8px;
+    padding: 32px; text-align: center; cursor: pointer;
+    transition: 0.2s; color: #666;
+  }
+  .drop:hover, .drop.over { border-color: #D70B24; background: #fff5f6; color: #D70B24; }
+
+  .thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .thumb { position: relative; width: 90px; height: 90px; border-radius: 6px; overflow: hidden; border: 1px solid #ddd; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .thumb .rm {
+    position: absolute; top: 2px; right: 2px;
+    background: rgba(0,0,0,0.6); color: #fff; border: none;
+    width: 20px; height: 20px; border-radius: 50%; cursor: pointer; font-size: 12px;
+  }
+
+  button.main {
+    background: #D70B24; color: #fff; border: none;
+    padding: 12px 24px; border-radius: 6px; font-size: 15px;
+    cursor: pointer; font-weight: 600;
+  }
+  button.main:hover { background: #b00a1e; }
+  button.main:disabled { background: #ccc; cursor: not-allowed; }
+
+  button.ghost {
+    background: #fff; color: #D70B24; border: 1px solid #D70B24;
+    padding: 10px 20px; border-radius: 6px; font-size: 14px; cursor: pointer; font-weight: 600;
+  }
+  button.ghost:hover { background: #fff5f6; }
+
+  .status { font-size: 14px; margin-top: 14px; min-height: 20px; }
+  .status.err { color: #D70B24; }
+  .status.ok { color: #1a7a3a; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th { background: #f0f1f3; padding: 10px 8px; text-align: left; border-bottom: 2px solid #ddd; font-weight: 600; }
+  td { padding: 8px; border-bottom: 1px solid #eee; }
+  td input { width: 100%; border: 1px solid transparent; padding: 6px; border-radius: 4px; font-size: 13px; background: transparent; }
+  td input:hover { border-color: #ddd; }
+  td input:focus { border-color: #D70B24; outline: none; background: #fff; }
+  tr:hover td { background: #fafafa; }
+  .amt { text-align: right; }
+  .no { color: #999; width: 40px; text-align: center; }
+
+  .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .hidden { display: none; }
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid #ffd; border-top-color: #D70B24;
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+    vertical-align: middle; margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  select { border: 1px solid transparent; padding: 6px; border-radius: 4px; font-size: 13px; background: transparent; width: 100%; }
+  select:hover { border-color: #ddd; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>レシート経費精算ツール</h1>
+  <div class="sub">画像を入れる → 文字を読む → 表を出す → CSVで保存</div>
+
+  <div class="card">
+    <h2><span class="step-num">1</span> APIキーを入れる</h2>
+    <label>Anthropic APIキー</label>
+    <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+    <div class="hint">console.anthropic.com で取る。保存されない。閉じたら消える。毎回入れる。</div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">2</span> レシート画像を入れる</h2>
+    <div class="drop" id="drop">
+      ここをクリック、または画像をドラッグ<br>
+      <span style="font-size:12px;">（複数まとめてOK・JPG / PNG）</span>
+    </div>
+    <input type="file" id="fileInput" class="hidden" accept="image/*" multiple>
+    <div class="thumbs" id="thumbs"></div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step-num">3</span> 読み取る</h2>
+    <button class="main" id="runBtn" disabled>文字を読む</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2><span class="step-num">4</span> 結果（クリックで直せる）</h2>
+    <div style="overflow-x:auto;">
+      <table id="resultTable">
+        <thead>
+          <tr>
+            <th class="no">No.</th>
+            <th>立替えた日付</th>
+            <th>品目</th>
+            <th>支払先</th>
+            <th class="amt">金額（税込）</th>
+            <th>勘定科目</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button class="main" id="csvBtn">CSVで保存</button>
+      <button class="ghost" id="addRow">行を足す</button>
+      <button class="ghost" id="clearAll">全部消す</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const KATEGORIES = ["消耗品費","旅費交通費","福利厚生費","会議費","接待交際費","通信費","新聞図書費","広告宣伝費","外注費","支払手数料","水道光熱費","地代家賃","雑費","研修費"];
+
+let files = [];
+
+const apiKeyEl = document.getElementById('apiKey');
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const thumbs = document.getElementById('thumbs');
+const runBtn = document.getElementById('runBtn');
+const statusEl = document.getElementById('status');
+const resultCard = document.getElementById('resultCard');
+const tbody = document.getElementById('tbody');
+
+function updateRunBtn() {
+  runBtn.disabled = files.length === 0;
+}
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('over');
+  addFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', e => addFiles(e.target.files));
+
+function addFiles(fileList) {
+  for (const f of fileList) {
+    if (!f.type.startsWith('image/')) continue;
+    files.push(f);
+  }
+  renderThumbs();
+  updateRunBtn();
+}
+
+function renderThumbs() {
+  thumbs.innerHTML = '';
+  files.forEach((f, i) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(f);
+    const rm = document.createElement('button');
+    rm.className = 'rm'; rm.textContent = '×';
+    rm.onclick = () => { files.splice(i, 1); renderThumbs(); updateRunBtn(); };
+    div.appendChild(img); div.appendChild(rm);
+    thumbs.appendChild(div);
+  });
+}
+
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = () => rej(new Error('読み込み失敗'));
+    r.readAsDataURL(file);
+  });
+}
+
+runBtn.addEventListener('click', async () => {
+  const key = apiKeyEl.value.trim();
+  if (!key) { setStatus('APIキーを入れて。', 'err'); return; }
+  if (files.length === 0) { setStatus('画像を入れて。', 'err'); return; }
+
+  runBtn.disabled = true;
+  tbody.innerHTML = '';
+  resultCard.classList.remove('hidden');
+  let rowNo = 0;
+
+  for (let i = 0; i < files.length; i++) {
+    setStatus(`<span class="spinner"></span>読み取り中… (${i+1}/${files.length})`, '');
+    try {
+      const rows = await readReceipt(key, files[i]);
+      for (const r of rows) {
+        rowNo++;
+        addRow(rowNo, r);
+      }
+    } catch (err) {
+      setStatus('エラー：' + err.message, 'err');
+      runBtn.disabled = false;
+      return;
+    }
+  }
+  renumber();
+  setStatus(`完了。${tbody.children.length}件 読めた。直したい所はクリック。`, 'ok');
+  runBtn.disabled = false;
+});
+
+async function readReceipt(key, file) {
+  const b64 = await fileToBase64(file);
+  const mediaType = file.type || 'image/jpeg';
+
+  const prompt = `このレシート／領収書の画像を読み取り、経費精算データをJSONで返して。
+1枚に複数の項目がある場合は複数行に分けて。1つの支払いなら1行。
+
+各行は以下のキー:
+- "date": 日付。M/D/YYYY 形式（例: 4/19/2026）。年が無ければ2026。
+- "item": 品目（何を買ったか。簡潔に。例: 備品、書籍、新幹線）
+- "payer": 支払先（店名・会社名。レシートに書かれたまま）
+- "amount": 金額（税込の合計。数字のみ。カンマ無し）
+- "category": 勘定科目。次から最も近いもの1つ: ${KATEGORIES.join("、")}
+
+出力は JSON配列のみ。説明・マークダウン・コードブロック記号は一切付けない。
+例: [{"date":"4/19/2026","item":"備品","payer":"アマゾン","amount":1638,"category":"消耗品費"}]`;
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1500,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
+          { type: 'text', text: prompt }
+        ]
+      }]
+    })
+  });
+
+  if (!res.ok) {
+    const t = await res.text();
+    if (res.status === 401) throw new Error('APIキーが違う。確認して。');
+    throw new Error('API ' + res.status + ': ' + t.slice(0, 200));
+  }
+
+  const data = await res.json();
+  let text = data.content.filter(c => c.type === 'text').map(c => c.text).join('');
+  text = text.replace(/```json|```/g, '').trim();
+
+  let parsed;
+  try { parsed = JSON.parse(text); }
+  catch { throw new Error('読み取り結果を解釈できず。画像がレシートか確認して。'); }
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+function addRow(no, r) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td class="no"></td>
+    <td><input value="${esc(r.date||'')}"></td>
+    <td><input value="${esc(r.item||'')}"></td>
+    <td><input value="${esc(r.payer||'')}"></td>
+    <td class="amt"><input class="amt" value="${esc(fmtAmt(r.amount))}"></td>
+    <td>${catSelect(r.category)}</td>
+  `;
+  tbody.appendChild(tr);
+}
+
+function catSelect(sel) {
+  let opts = KATEGORIES.map(c => `<option ${c===sel?'selected':''}>${c}</option>`).join('');
+  if (sel && !KATEGORIES.includes(sel)) opts = `<option selected>${esc(sel)}</option>` + opts;
+  return `<select>${opts}</select>`;
+}
+
+function fmtAmt(a) {
+  if (a === undefined || a === null || a === '') return '';
+  const n = Number(String(a).replace(/[^0-9.-]/g, ''));
+  return isNaN(n) ? a : '¥' + n.toLocaleString();
+}
+
+function renumber() {
+  [...tbody.children].forEach((tr, i) => tr.querySelector('.no').textContent = i + 1);
+}
+
+function esc(s) { return String(s).replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+function setStatus(html, cls) { statusEl.innerHTML = html; statusEl.className = 'status ' + (cls||''); }
+
+document.getElementById('addRow').addEventListener('click', () => {
+  addRow(0, {date:'', item:'', payer:'', amount:'', category:''});
+  renumber();
+});
+document.getElementById('clearAll').addEventListener('click', () => {
+  if (confirm('全部消す？')) { tbody.innerHTML = ''; }
+});
+
+document.getElementById('csvBtn').addEventListener('click', () => {
+  const rows = [...tbody.children];
+  if (rows.length === 0) { alert('データが無い。'); return; }
+  let csv = 'No.,立替えた日付,品目,支払先,金額（税込）,勘定科目\n';
+  rows.forEach((tr, i) => {
+    const inputs = tr.querySelectorAll('input');
+    const sel = tr.querySelector('select');
+    const amt = inputs[3].value.replace(/[¥,]/g, '');
+    const cells = [i+1, inputs[0].value, inputs[1].value, inputs[2].value, amt, sel ? sel.value : ''];
+    csv += cells.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',') + '\n';
+  });
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '経費精算_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
